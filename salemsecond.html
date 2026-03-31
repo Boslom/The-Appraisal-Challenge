@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Appraisal Analysis Challenge</title>
+    <!-- External libraries for React, Tailwind, and Babel (to run React in the browser) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useCallback, useRef } = React;
+
+        // Custom SVG Icons to avoid external loading errors and React DOM conflicts
+        const Icon = ({ name, className = "w-6 h-6" }) => {
+            const icons = {
+                heart: <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />,
+                user: <React.Fragment><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></React.Fragment>,
+                star: <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />,
+                minus: <line x1="5" y1="12" x2="19" y2="12" />,
+                book: <React.Fragment><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></React.Fragment>,
+                arrow: <path d="M5 12h14M12 5l7 7-7 7" />,
+                check: <React.Fragment><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></React.Fragment>,
+                alert: <React.Fragment><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></React.Fragment>,
+                sparkle: <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+            };
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {icons[name]}
+                </svg>
+            );
+        };
+
+        const CATEGORIES = {
+            'Affect': { icon: 'heart', color: 'text-rose-500', desc: 'Emotional Response' },
+            'Judgment': { icon: 'user', color: 'text-blue-500', desc: 'Character Evaluation' },
+            'Appreciation': { icon: 'star', color: 'text-emerald-500', desc: 'Value & Aesthetic' },
+            'Neutral': { icon: 'minus', color: 'text-slate-400', desc: 'Non-Evaluative' }
+        };
+
+        const quizData = [
+            { s: "\"I felt so proud of Neville.\"", c: 'Affect', ex: "The word 'proud' is a direct emotional reaction.", h: { 'Judgment': "Not about character. Focus on the feeling.", 'Appreciation': "Not about quality. Focus on emotion.", 'Neutral': "This sentence expresses a clear feeling." } },
+            { s: "\"Neville is an incredibly brave leader.\"", c: 'Judgment', ex: "'Brave' evaluates Neville's moral character.", h: { 'Affect': "'Brave' isn't a feeling; it's a trait.", 'Appreciation': "Not evaluating a scene, but a person.", 'Neutral': "This sentence evaluates character." } },
+            { s: "\"The battle scene was visually stunning.\"", c: 'Appreciation', ex: "'Stunning' evaluates the quality of the scene.", h: { 'Affect': "It's about the movie, not the mood.", 'Judgment': "A scene is a thing, not a person.", 'Neutral': "This sentence evaluates quality." } },
+            { s: "\"I was terrified when Voldemort appeared.\"", c: 'Affect', ex: "'Terrified' is an internal emotional state.", h: { 'Judgment': "Focus on the fear, not the villain.", 'Appreciation': "This isn't a technical critique.", 'Neutral': "Fear is an evaluative attitude." } },
+            { s: "\"Harry showed great integrity.\"", c: 'Judgment', ex: "'Integrity' judges Harry's moral behavior.", h: { 'Affect': "Integrity is a trait, not a feeling.", 'Appreciation': "This is about a person, not an object.", 'Neutral': "Moral behavior is evaluative." } },
+            { s: "\"The plot twist was very clever.\"", c: 'Appreciation', ex: "'Clever' evaluates the build of the story.", h: { 'Affect': "It's about the script, not a mood.", 'Judgment': "A plot is a thing, not a person.", 'Neutral': "Evaluation of a thing is not neutral." } },
+            { s: "\"Ron is a loyal friend.\"", c: 'Judgment', ex: "'Loyal' evaluates Ron's behavior.", h: { 'Affect': "Loyal is a character trait.", 'Appreciation': "This is about Ron, not a prop.", 'Neutral': "Loyalty is a social judgment." } },
+            { s: "\"The special effects were a bit weak.\"", c: 'Appreciation', ex: "'Weak' is a critique of a thing (the effects).", h: { 'Affect': "This is technical feedback.", 'Judgment': "Effects don't have morals; they are things.", 'Neutral': "Technical critique is evaluative." } },
+            { s: "\"I love how the story ended.\"", c: 'Affect', ex: "'Love' is a positive emotional reaction.", h: { 'Judgment': "Not about ethics.", 'Appreciation': "Focuses on the feeling, not the structure.", 'Neutral': "Personal love is an evaluative stance." } },
+            { s: "\"Hermione is a brilliant student.\"", c: 'Judgment', ex: "'Brilliant' judges her mental capacity.", h: { 'Affect': "This is a trait, not a mood.", 'Appreciation': "This is about a person, not a thing.", 'Neutral': "Intellectual capacity is a judgment." } },
+            { s: "\"The castle was built in 993.\"", c: 'Neutral', ex: "This is a factual statement, not an appraisal.", h: { 'Affect': "There is no emotion here.", 'Judgment': "No one's character is being judged.", 'Appreciation': "No evaluation of quality is made." } },
+            { s: "\"Snape's motives were highly suspicious.\"", c: 'Judgment', ex: "Evaluates his social sanction/integrity.", h: { 'Affect': "This is an evaluation, not an internal feeling.", 'Appreciation': "This is about a person's behavior.", 'Neutral': "Suspicion is an evaluative stance." } },
+            { s: "\"The potion was a deep, vibrant green.\"", c: 'Neutral', ex: "This is a factual description of color and appearance without an explicit evaluative stance.", h: { 'Affect': "Describing a color is not a feeling.", 'Judgment': "A potion doesn't have a moral character.", 'Appreciation': "While 'vibrant' can be evaluative, it is categorized here as neutral description." } },
+            { s: "\"Dobby's sacrifice was heartbreaking.\"", c: 'Affect', ex: "Evokes an emotional reaction from the reader.", h: { 'Judgment': "This focuses on the emotional impact.", 'Appreciation': "This isn't just about the scene's quality.", 'Neutral': "Heartbreaking is a strong evaluative word." } },
+            { s: "\"Luna is quite eccentric, isn't she?\"", c: 'Judgment', ex: "Evaluates her social esteem (normality).", h: { 'Affect': "Being eccentric is a character trait.", 'Appreciation': "Luna is a person, not an object.", 'Neutral': "Normality is an evaluative category." } },
+            { s: "\"The Quidditch match was chaotic.\"", c: 'Appreciation', ex: "Evaluates the complexity of the event.", h: { 'Affect': "It's a description of the event, not a mood.", 'Judgment': "Matches don't have human morals.", 'Neutral': "Chaotic is a negative evaluation of order." } },
+            { s: "\"I am disgusted by Lucius Malfoy.\"", c: 'Affect', ex: "Explicit surge of negative emotion.", h: { 'Judgment': "This is about the speaker's feeling.", 'Appreciation': "Not a critique of a thing.", 'Neutral': "Disgust is a primary emotional appraisal." } },
+            { s: "\"Professor McGonagall is very strict.\"", c: 'Judgment', ex: "Evaluates behavioral tenacity/propriety.", h: { 'Affect': "Strictness is a behavioral trait.", 'Appreciation': "She is a person, not an object.", 'Neutral': "Tenacity is an evaluative judgment." } },
+            { s: "\"The wand was ancient and powerful.\"", c: 'Appreciation', ex: "Evaluates the value and quality of an object.", h: { 'Affect': "These are not feelings.", 'Judgment': "Wands do not have human morals.", 'Neutral': "Powerful and ancient evaluate the object's value." } },
+            { s: "\"Platform 9 3/4 is located at King's Cross.\"", c: 'Neutral', ex: "Factual location; no attitude expressed.", h: { 'Affect': "No emotion involved.", 'Judgment': "No character evaluation.", 'Appreciation': "No aesthetic or quality critique." } }
+        ];
+
+        function App() {
+            const [step, setStep] = useState('START');
+            const [idx, setIdx] = useState(0);
+            const [detached, setDetached] = useState([]);
+            const [selected, setSelected] = useState(null);
+            const [hint, setHint] = useState(null);
+            const audioCtx = useRef(null);
+
+            const playSound = (type) => {
+                try {
+                    if (!audioCtx.current) audioCtx.current = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = audioCtx.current.createOscillator();
+                    const g = audioCtx.current.createGain();
+                    osc.connect(g);
+                    g.connect(audioCtx.current.destination);
+                    const t = audioCtx.current.currentTime;
+                    if (type === 'OK') {
+                        osc.frequency.setValueAtTime(523, t);
+                        osc.frequency.exponentialRampToValueAtTime(880, t + 0.1);
+                        g.gain.setValueAtTime(0, t);
+                        g.gain.linearRampToValueAtTime(0.2, t + 0.05);
+                        g.gain.exponentialRampToValueAtTime(0.01, t + 0.5);
+                        osc.start(); osc.stop(t + 0.5);
+                    } else {
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(110, t);
+                        g.gain.setValueAtTime(0.1, t);
+                        g.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
+                        osc.start(); osc.stop(t + 0.3);
+                    }
+                } catch (e) {}
+            };
+
+            const handleAnswer = (cat) => {
+                setSelected(cat);
+                if (cat === quizData[idx].c) {
+                    playSound('OK');
+                } else {
+                    playSound('FAIL');
+                    setHint(quizData[idx].h[cat]);
+                    setTimeout(() => {
+                        setDetached(prev => [...prev, cat]);
+                        setSelected(null);
+                    }, 3000);
+                }
+            };
+
+            const next = () => {
+                if (idx + 1 < quizData.length) {
+                    setIdx(idx + 1); setDetached([]); setSelected(null); setHint(null);
+                } else setStep('END');
+            };
+
+            if (step === 'START') return (
+                <div className="min-h-screen flex items-center justify-center p-6">
+                    <div className="bg-white rounded-xl shadow-2xl p-10 max-w-xl w-full relative">
+                        <div className="absolute -top-6 -left-6 bg-teal-500 p-4 rounded-xl shadow-lg">
+                            <Icon name="book" className="text-white w-8 h-8" />
+                        </div>
+                        <h1 className="text-4xl font-black text-slate-800 mb-6 mt-4">The Appraisal Challenge</h1>
+                        <p className="text-gray-600 text-lg mb-8 leading-relaxed">
+                            Identify the Appraisal category (Affect, Judgment, or Appreciation) for 20 Harry Potter sentences. 
+                            Watch out for <strong>Neutral</strong> distractors! If you choose wrong, the button will <strong>detach</strong> and disappear.
+                        </p>
+                        <button onClick={() => setStep('PLAY')} className="w-full bg-slate-800 text-white font-bold py-4 rounded-xl hover:bg-slate-700 transition flex items-center justify-center gap-3 text-xl">
+                            Start Audit <Icon name="arrow" />
+                        </button>
+                    </div>
+                </div>
+            );
+
+            if (step === 'END') return (
+                <div className="min-h-screen flex items-center justify-center p-6 text-center">
+                    <div className="bg-white rounded-3xl p-12 shadow-2xl max-w-md">
+                        <Icon name="sparkle" className="text-teal-500 w-20 h-20 mx-auto mb-6" />
+                        <h2 className="text-3xl font-black text-slate-800 mb-4">Audit Complete</h2>
+                        <p className="text-gray-600 mb-10">You have successfully mastered the evaluative resources and distractor challenges.</p>
+                        <button onClick={() => window.location.reload()} className="bg-teal-500 text-white font-bold py-4 px-10 rounded-full hover:bg-teal-600 transition shadow-lg">Restart Game</button>
+                    </div>
+                </div>
+            );
+
+            const isCorrect = selected === quizData[idx].c;
+
+            return (
+                <div className="min-h-screen flex flex-col items-center py-12 px-6 text-slate-900">
+                    <div className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl p-10 border-b-8 border-slate-300 relative">
+                        <div className="text-center mb-10">
+                            <span className="text-teal-500 font-black tracking-widest uppercase text-sm">Case {idx + 1} / {quizData.length}</span>
+                            <h2 className="text-3xl font-black text-slate-800 mt-4 italic leading-tight">{quizData[idx].s}</h2>
+                        </div>
+                        <div className="min-h-[120px] mb-10 flex items-center justify-center">
+                            {isCorrect ? (
+                                <div className="bg-green-50 border-2 border-green-200 p-6 rounded-2xl flex items-center gap-4 w-full">
+                                    <Icon name="check" className="text-green-500 w-10 h-10 flex-shrink-0" />
+                                    <div className="flex-grow">
+                                        <p className="font-black text-green-800">Verified!</p>
+                                        <p className="text-green-600">{quizData[idx].ex}</p>
+                                    </div>
+                                    <button onClick={next} className="bg-green-600 text-white font-bold py-3 px-8 rounded-xl hover:bg-green-700 shadow-md flex items-center gap-2 whitespace-nowrap">
+                                        {idx + 1 === quizData.length ? 'Finish' : 'Next'} <Icon name="arrow" className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            ) : hint && selected ? (
+                                <div className="bg-rose-50 border-2 border-rose-100 p-6 rounded-2xl flex items-center gap-4 w-full text-rose-700">
+                                    <Icon name="alert" className="w-8 h-8 flex-shrink-0" />
+                                    <div><p className="font-bold">Mismatch Found</p><p>{hint}</p></div>
+                                </div>
+                            ) : (
+                                <p className="text-slate-400 italic text-center">Select the linguistic category that best identifies the evaluative resource...</p>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {Object.entries(CATEGORIES).map(([name, conf]) => !detached.includes(name) && (
+                                <button key={name} onClick={() => handleAnswer(name)} disabled={selected} className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center ${selected === name ? 'border-teal-500 bg-teal-50' : 'border-slate-100 hover:border-teal-300 bg-white'}`}>
+                                    <Icon name={conf.icon} className={`w-10 h-10 mb-4 ${conf.color}`} />
+                                    <span className="text-lg font-black text-slate-800">{name}</span>
+                                    <span className="text-[10px] text-slate-400 uppercase tracking-widest mt-1 text-center leading-tight">{conf.desc}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
